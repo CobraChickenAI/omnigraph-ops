@@ -15,6 +15,11 @@ sdk = ["omnigraph>=0.16.0"]
 [project.scripts]
 omnigraph-ops = "omnigraph_ops.cli:main"
 
+[project.urls]
+Homepage = "https://github.com/CobraChickenAI/omnigraph-ops"
+Repository = "https://github.com/CobraChickenAI/omnigraph-ops"
+Issues = "https://github.com/CobraChickenAI/omnigraph-ops/issues"
+
 [dependency-groups]
 dev = [
     "pytest>=8",
