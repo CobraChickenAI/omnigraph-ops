@@ -37,10 +37,11 @@ SECRET_RE = re.compile(
     r"(AKIA[0-9A-Z]{16}|ghp_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----)"
 )
 DOMAIN_LEAK_RE = re.compile(
-    r"(cobra" + r"chicken|anser\s+ferox|think\s*wildly|thinking-history|my-thinking-history|"
+    r"(gdrive_cobra" + r"chicken|anser\s+ferox|think\s*wildly|thinking-history|my-thinking-history|"
     + r"schartung@|ideahub|" + r"drive\.google\.com/file)",
     re.IGNORECASE,
 )
+ORG_IN_CODE_RE = re.compile(r"cobra" + r"chicken", re.IGNORECASE)
 HEDGE_RE = re.compile(r"(?:\bTODO\b|\bFIXME\b|\bTBD\b|\bHACK\b|\bXXX\b|//\s*wait\b|//\s*approx\b|\bI think\b|\bprobably\b)", re.IGNORECASE)
 
 
@@ -184,14 +185,15 @@ def validate() -> tuple[list[str], list[str]]:
             check_links(md, problems)
 
     # Hygiene scan across all tracked/authored files
-    scan_dirs = [ROOT / "src", ROOT / "scripts", ROOT / "skills", ROOT / "rules", ROOT / "references", ROOT / "resources", ROOT / "tests"]
-    scan_files = [ROOT / "plugin.json", ROOT / "README.md", ROOT / "AGENTS.md", ROOT / "CLAUDE.md", ROOT / "pyproject.toml"]
-    for sd in scan_dirs:
+    code_dirs = [ROOT / "src", ROOT / "scripts", ROOT / "skills", ROOT / "rules", ROOT / "references", ROOT / "resources", ROOT / "tests"]
+    meta_files = [ROOT / "plugin.json", ROOT / "README.md", ROOT / "AGENTS.md", ROOT / "CLAUDE.md", ROOT / "pyproject.toml", ROOT / "LICENSE"]
+    scan_files: list[tuple[Path, bool]] = [(p, False) for p in meta_files if p.exists()]
+    for sd in code_dirs:
         if sd.exists():
-            scan_files.extend(p for p in sd.rglob("*") if p.is_file() and "__pycache__" not in p.parts)
+            scan_files.extend((p, True) for p in sd.rglob("*") if p.is_file() and "__pycache__" not in p.parts)
 
     self_path = Path(__file__).resolve()
-    for fpath in scan_files:
+    for fpath, enforce_org_guard in scan_files:
         if fpath.resolve() == self_path or fpath.suffix in (".svg", ".png", ".lock"):
             continue
         try:
@@ -204,6 +206,10 @@ def validate() -> tuple[list[str], list[str]]:
         m_leak = DOMAIN_LEAK_RE.search(content)
         if m_leak is not None:
             problems.append(f"{rel}: personal/domain leak matched ({m_leak.group(0)})")
+        if enforce_org_guard:
+            m_org = ORG_IN_CODE_RE.search(content)
+            if m_org is not None:
+                problems.append(f"{rel}: org name leaked into domain-agnostic code/docs ({m_org.group(0)})")
         m_hedge = HEDGE_RE.search(content)
         if m_hedge is not None:
             problems.append(f"{rel}: inline hedge/TODO token matched ({m_hedge.group(0)})")
