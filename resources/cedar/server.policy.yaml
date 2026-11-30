@@ -1,0 +1,25 @@
+version: 1
+groups:
+  admins:
+    - act-admin
+  pipelines:
+    - act-pipeline
+  readers:
+    - act-reader
+rules:
+  - id: admins-config-manage
+    allow:
+      actors: { group: admins }
+      actions: [config_manage]
+  - id: admins-graph-list
+    allow:
+      actors: { group: admins }
+      actions: [graph_list]
+  - id: pipelines-graph-list
+    allow:
+      actors: { group: pipelines }
+      actions: [graph_list]
+  - id: readers-graph-list
+    allow:
+      actors: { group: readers }
+      actions: [graph_list]
