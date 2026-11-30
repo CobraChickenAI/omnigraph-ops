@@ -21,6 +21,8 @@ Every script reads `schema.pg` directly as its single source of truth — zero h
 ## Quick Start (`uv`)
 
 ```bash
+git clone https://github.com/CobraChickenAI/omnigraph-ops.git
+cd omnigraph-ops
 uv sync --dev
 uv run omnigraph-ops --help
 uv run omnigraph-ops schema-inspect --schema path/to/schema.pg
@@ -48,4 +50,8 @@ uv run pytest -v
 uv run scripts/validate_plugin.py
 ```
 
-The test suite includes unit tests, 12+ synthetic negative-gate tests, and live qualification against real `omnigraph` + `omnigraph-server` + loopback HTTPS TLS + Cedar policy refusals on ephemeral temp ports.
+The test suite includes unit tests, synthetic negative-gate tests, and live qualification against real `omnigraph` + `omnigraph-server` + loopback HTTPS TLS + Cedar policy refusals on ephemeral temp ports.
+
+## License
+
+Licensed under the [MIT License](LICENSE).
