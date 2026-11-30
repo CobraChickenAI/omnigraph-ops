@@ -1,0 +1,40 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.11", "3.13"]
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      - name: Install Python ${{ matrix.python-version }}
+        run: uv python install ${{ matrix.python-version }}
+
+      - name: Sync dependencies
+        run: uv sync --dev --python ${{ matrix.python-version }}
+
+      - name: Lint with ruff
+        run: uv run --python ${{ matrix.python-version }} ruff check .
+
+      - name: Typecheck with mypy
+        run: uv run --python ${{ matrix.python-version }} mypy src tests scripts
+
+      - name: Validate plugin structure
+        run: uv run --python ${{ matrix.python-version }} scripts/validate_plugin.py
+
+      - name: Run test suite
+        run: uv run --python ${{ matrix.python-version }} pytest -v
