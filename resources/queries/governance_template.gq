@@ -1,0 +1,34 @@
+// Starter Governance Queries (zero rows returned = pass)
+// Pair with GraphPolicy nodes and run via `omnigraph-ops verify`.
+
+query active_policies()
+    @description("List active GraphPolicy rules and mechanical check_query names.")
+{
+    match {
+        $p: GraphPolicy { status: "active" }
+    }
+    return { $p.slug, $p.name, $p.severity, $p.check_query, $p.statement }
+    order { $p.slug asc }
+}
+
+query chunks_without_source()
+    @description("Orphan check: Chunks missing required PartOfSource lineage.")
+{
+    match {
+        $c: Chunk
+        not { $c partOfSource $_ }
+    }
+    return { $c.slug }
+    order { $c.slug asc }
+}
+
+query claims_without_chunk()
+    @description("Orphan check: Claims missing required EvidencedByChunk lineage.")
+{
+    match {
+        $cl: Claim
+        not { $cl evidencedByChunk $_ }
+    }
+    return { $cl.slug, $cl.statement }
+    order { $cl.slug asc }
+}
