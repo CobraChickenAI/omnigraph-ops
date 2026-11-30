@@ -1,0 +1,23 @@
+version: 1
+state:
+  backend: cluster
+  lock: true
+providers:
+  embedding:
+    gemini_embed:
+      provider: gemini
+      model: gemini-embedding-2
+      api_key: "${GEMINI_API_KEY}"
+graphs:
+  # graph_id must match ^[a-zA-Z0-9-]{1,64}$ (hyphens only; underscores fail).
+  knowledge-graph:
+    schema: schema.pg
+    queries: queries/
+    embedding_provider: gemini_embed
+policies:
+  graph-access:
+    file: policies/graph.policy.yaml
+    applies_to: [knowledge-graph]
+  server-access:
+    file: policies/server.policy.yaml
+    applies_to: [cluster]
