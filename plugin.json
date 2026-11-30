@@ -1,0 +1,15 @@
+{
+  "name": "omnigraph-ops",
+  "displayName": "Omnigraph Ops",
+  "version": "0.1.0",
+  "description": "Domain-agnostic Omnigraph ingestion, embedding, wave deduplication, Cedar branch-write preflight, and streaming verification tooling.",
+  "logo": "assets/logo.svg",
+  "author": {
+    "name": "omnigraph-ops contributors"
+  },
+  "suggestedPrompts": [
+    "Scaffold a Cedar branch-protected cluster.yaml and run preflight auth checks",
+    "Project LLM extraction costs from a pilot and run schema-driven ingest onto a review branch",
+    "Run streaming verification, GraphPolicy checks, and synthetic negative gate tests before merging to main"
+  ]
+}
