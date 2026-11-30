@@ -1,0 +1,53 @@
+version: 1
+protected_branches:
+  - main
+groups:
+  admins:
+    - act-admin
+  pipelines:
+    - act-pipeline
+  readers:
+    - act-reader
+rules:
+  - id: admins-branch-scoped
+    allow:
+      actors: { group: admins }
+      actions: [read, export, change, maintain]
+      branch_scope: any
+  - id: admins-target-branch-scoped
+    allow:
+      actors: { group: admins }
+      actions: [branch_create, branch_delete, branch_merge, schema_apply, commit_publish, commit_drop]
+      target_branch_scope: any
+  - id: admins-unscoped
+    allow:
+      actors: { group: admins }
+      actions: [invoke_query, reclaim]
+  - id: pipelines-read-export
+    allow:
+      actors: { group: pipelines }
+      actions: [read, export]
+      branch_scope: any
+  - id: pipelines-change-unprotected
+    allow:
+      actors: { group: pipelines }
+      actions: [change]
+      branch_scope: unprotected
+  - id: pipelines-branches-unprotected
+    allow:
+      actors: { group: pipelines }
+      actions: [branch_create, branch_delete]
+      target_branch_scope: unprotected
+  - id: pipelines-invoke-query
+    allow:
+      actors: { group: pipelines }
+      actions: [invoke_query]
+  - id: readers-read
+    allow:
+      actors: { group: readers }
+      actions: [read]
+      branch_scope: any
+  - id: readers-invoke-query
+    allow:
+      actors: { group: readers }
+      actions: [invoke_query]
