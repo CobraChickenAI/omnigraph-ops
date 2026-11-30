@@ -5,8 +5,11 @@
   "description": "Domain-agnostic Omnigraph ingestion, embedding, wave deduplication, Cedar branch-write preflight, and streaming verification tooling.",
   "logo": "assets/logo.svg",
   "author": {
-    "name": "omnigraph-ops contributors"
+    "name": "CobraChickenAI",
+    "url": "https://github.com/CobraChickenAI"
   },
+  "homepage": "https://github.com/CobraChickenAI/omnigraph-ops",
+  "repository": "https://github.com/CobraChickenAI/omnigraph-ops",
   "suggestedPrompts": [
     "Scaffold a Cedar branch-protected cluster.yaml and run preflight auth checks",
     "Project LLM extraction costs from a pilot and run schema-driven ingest onto a review branch",
