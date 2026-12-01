@@ -23,10 +23,10 @@ Always check `omnigraph version` (and `omnigraph-server --version` on `0.17+`). 
 5. **Batch & merge 32 MiB ceilings:**
    - `omnigraph load` caps each atomic batch at **`8,192` entities** and **`32 MiB` Arrow memory** across all touched types (`load_batches.py` defaults to `6,500` entities / `22 MiB`).
    - `branch merge` enforces a fixed **`32 MiB` retained validation-key-byte limit** across commits since the merge base. Big initial rebuilds through review branches must stage intermediate layer merges.
-6. **`@card(1..)` co-location:** Nodes declaring an outgoing `@card(1..)` edge must land in the **same `load` batch** as their required edges, keyed by `(node_type, slug)` so cross-type slug collisions never mis-attach.
-7. **Direct cluster admission locks:** Direct cluster writers acquire an admission lock (`lock_id`). Never blindly `force-unlock` a held lock; inspect `omnigraph cluster status --target <dir> --json` and only clear a matching lock after confirming all writers and servers have stopped.
+6. **`@card(1..)` co-location & backward intra-file edges:** Nodes declaring an outgoing `@card(1..)` edge must land in the **same `load` batch** as their required edges, keyed by `(node_type, slug)` so cross-type slug collisions never mis-attach. Edges whose target appears **earlier** in `--nodes` (backward edges) or outside `--nodes` reserve their byte budget before flush so they never strand past `max_bytes`.
+7. **Direct cluster admission locks & `--config` vs `--writers-stopped`:** Direct cluster writers acquire an admission lock (`lock_id`). Never blindly `force-unlock` a held lock; inspect `omnigraph cluster status --target <dir> --json` and only clear a matching lock after confirming all writers and servers have stopped. In `0.17.1+`, `omnigraph cluster apply --config <dir>` rejects `--writers-stopped` (`exit 64`); omit `--writers-stopped` whenever `--config` is passed.
 8. **`index build` is direct-target only:** Served HTTP graphs fall back to exact scans when indexes are unbuilt; run `omnigraph index build` against the direct cluster directory while the server is stopped (with `--claim` on `0.17.2+`).
-9. **Bearer tokens require HTTPS:** The `omnigraph` CLI sends bearer tokens only over HTTPS (`https://`). Use `scripts/local_tls_gateway.py` in front of local `omnigraph-server` listeners when testing Cedar auth locally.
+9. **Bearer tokens require HTTPS:** The `omnigraph` CLI refuses `http://` endpoints on `provider: token` targets in `0.17.1+`. Use `scripts/local_tls_gateway.py` (e.g. `https://127.0.0.1:8443/` -> `http://127.0.0.1:8081/`) with `transport.tls.ca.file` configured.
 10. **Schema & timestamp format rules:**
     - Use `//` or `/* */` comments in `.pg` and `.gq` (never `#`).
     - Declare enums inline (`enum(a, b)`); lists contain scalars only (`[String]`, never `[MyEnum]`).
@@ -36,4 +36,4 @@ Always check `omnigraph version` (and `omnigraph-server --version` on `0.17+`). 
     - `schema apply` is `main`-only (delete feature branches first) and refuses cluster-managed graphs (use `cluster apply`).
     - `nearest(...)` and `rrf(...)` require a trailing `limit N`.
     - JSON query/export rows omit null-valued properties.
-11. **`omnigraph access --json` protocol 2 (`0.14` HTTP contract):** `access --json` returns `actor_id` (not `actor`) and branch-scoped `actions` alongside `graph_wide`. Read `actor_id` with fallback only for legacy tools.
+11. **`omnigraph access --json` protocol 2 (`0.14` HTTP contract):** `access --json` returns `actor_id` (not `actor`) plus both branch-scoped `actions` and `graph_wide`; preflight checks the union `actions | graph_wide` against protected branch `main`.
