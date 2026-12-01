@@ -9,14 +9,15 @@ Every script reads `schema.pg` directly as its single source of truth — zero h
 | Capability | Module / Script | What It Enforces |
 | :--- | :--- | :--- |
 | **Schema IR Compiler** | [schema_ir.py](src/omnigraph_ops/schema_ir.py) | Parses `.pg` nodes, interfaces, edge `@card`/`@key`, `@embed`, `@range`, `@check`, inline enums; compiles JSON Schemas and `embed` specs |
-| **Stage 0 Preflight** | [preflight.py](scripts/preflight.py) | CLI/server version check, `.gitignore` isolation, `graph_id` hyphen rule, `omnigraph lint`, `cluster validate`, Cedar `main`-write protection |
-| **Cost Gate & Cooldowns** | [estimate_cost.py](scripts/estimate_cost.py) + [rate_limit.py](src/omnigraph_ops/rate_limit.py) | Pilot-to-corpus USD/token projection (including output-billed thinking tokens), Flash/Flex/Batch routing, thread-safe `RateLimitGate` |
+| **Stage 0 Preflight** | [preflight.py](scripts/preflight.py) | CLI/server version check, `.gitignore` isolation, `graph_id` hyphen rule, `omnigraph lint`, `cluster validate`, `https://` TLS + `protocol 2` Cedar `main`-write protection |
+| **Cost Gate & Cooldowns** | [estimate_cost.py](scripts/estimate_cost.py) + [rate_limit.py](src/omnigraph_ops/rate_limit.py) | Date-aware Gemini USD/token projection (thinking tokens, prompt overhead, Stage 3 dedupe, warm-cache credit), fail-closed `--batch-api`, split model routing, thread-safe `RateLimitGate` |
 | **Schema-Driven Extraction** | [extract_from_schema.py](scripts/extract_from_schema.py) | Extracts structured nodes directly from any `.pg` node type with content-hash caching, verbatim quote verification, and `--mock-llm` CI mode |
-| **Sharded Parallel Embed** | [embed_parallel.py](scripts/embed_parallel.py) | Accelerates `omnigraph embed` with verified `.meta.json` shard caching, `Retry-After` backoff, dimension/finite/L2-norm checks |
-| **Main-Anchored Dedupe** | [wave_dedupe.py](scripts/wave_dedupe.py) | Cosine + Jaccard RRF candidate search, batched 3-pass Union-Find intra-wave resolution, compound `@key` edge dedupe, monotonic updates |
-| **`@card`-Safe Batch Loader** | [load_batches.py](scripts/load_batches.py) | Packs `<8,192` entities & `<32 MiB` Arrow batches, co-locates `@card(1..)` edges by `(type, slug)`, inspects/recovers cluster locks safely |
+| **Sharded Parallel Embed** | [embed_parallel.py](scripts/embed_parallel.py) | Accelerates `omnigraph embed` with verified `.meta.json` shard caching, `--prior-embeddings` incremental reuse, `Retry-After` backoff, dimension/finite/L2 checks |
+| **Main-Anchored Dedupe** | [wave_dedupe.py](scripts/wave_dedupe.py) | Position-independent `item_*.json` + legacy `adj_*.json` hydration, batched 3-pass Union-Find, high-precision `review_queue.json` (`>=0.90`, `create_new` only), `@key` edge dedupe |
+| **Pairwise & Citations** | [screen_citations.py](scripts/screen_citations.py) + [pairwise.py](src/omnigraph_ops/pairwise.py) | Batched `numpy` float32 cosine matmul (`--extra fast`) with float64 exact verification + lexical citation screening and honest `relation_audit.json` counts |
+| **`@card`-Safe Batch Loader** | [load_batches.py](scripts/load_batches.py) | Packs `<8,192` entities & `<32 MiB` Arrow batches, budgets backward `@card(1..)` intra-file edges atomically with source nodes, inspects/recovers cluster locks safely |
 | **Streaming Verifier** | [verify_stream.py](scripts/verify_stream.py) | Constant-RAM `Popen` export scan (vectors, schema rules, hygiene, verbatim quotes), dynamic `GraphPolicy` execution, R8 snapshot drift checks |
-| **Manifest & Local TLS** | [manifest_check.py](scripts/manifest_check.py) + [local_tls_gateway.py](scripts/local_tls_gateway.py) | Swappable connector manifest/coverage contract + loopback HTTPS TLS relay for bearer-authenticated local clusters |
+| **Manifest & Local TLS** | [manifest_check.py](scripts/manifest_check.py) + [local_tls_gateway.py](scripts/local_tls_gateway.py) | Swappable connector manifest/coverage contract, `third_party_ref` stem + copyright header guard, loopback HTTPS TLS relay (`https://127.0.0.1:8443/` -> `http://127.0.0.1:8081/`) |
 
 ## Quick Start (`uv`)
 
