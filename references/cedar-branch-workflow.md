@@ -9,12 +9,12 @@ Enforce review-branch isolation at the server/direct policy boundary rather than
 Templates live in `resources/cedar/graph.policy.yaml` and `resources/cedar/server.policy.yaml`.
 
 ## Local Loopback HTTPS Setup
-The `omnigraph` CLI refuses to transmit bearer tokens over plain HTTP. For local authenticated servers:
-1. Apply the cluster bundle offline (`omnigraph cluster apply --config . --target ./cluster --as act-admin`).
-2. Start `omnigraph-server` bound to loopback HTTP (`127.0.0.1:8080`) with `OMNIGRAPH_SERVER_BEARER_TOKENS_JSON`.
-3. Front it with `local_tls_gateway.py` (`--listen 127.0.0.1:8443 --upstream 127.0.0.1:8080`), which generates strict X.509 EC P-256 certs (`ca.pem`, `localhost.pem`) in `$OMNIGRAPH_HOME/local-tls`.
-4. Register CLI targets in `$OMNIGRAPH_HOME/config.yaml` pointing `endpoint: https://127.0.0.1:8443` with `transport.tls.ca` pointing to `ca.pem` and `auth: {provider: token, source: {env: ...}}`.
-5. Validate policies with `omnigraph policy test` and confirm `scripts/preflight.py --require-auth --target <pipeline_target> --graph <graph_id>` exits `0` (while `preflight.py --require-auth` against an admin target fails closed because admin can write `main`).
+The `omnigraph` `0.17.1` CLI refuses `http://` endpoints on `provider: token` targets. For local authenticated servers:
+1. Apply the cluster bundle offline (`omnigraph cluster apply --config . --target ./cluster --as act-admin` — never pass `--writers-stopped` alongside `--config`, which fails with exit `64`).
+2. Start `omnigraph-server` bound to loopback HTTP (`127.0.0.1:8081` or your configured port) with `OMNIGRAPH_SERVER_BEARER_TOKENS_JSON`.
+3. Front it with `local_tls_gateway.py` (`--listen 127.0.0.1:8443 --upstream 127.0.0.1:8081`), which generates strict X.509 EC P-256 certs (`ca.pem`, `localhost.pem`) in `$OMNIGRAPH_HOME/local-tls`.
+4. Register CLI targets in `$OMNIGRAPH_HOME/config.yaml` pointing `endpoint: https://127.0.0.1:8443/` with `transport.tls.ca.file` referencing `ca.pem` and `auth: {provider: token, source: {env: ...}}`.
+5. Run `scripts/preflight.py --require-auth --target <pipeline_target> --graph <graph_id>` (reads protocol-2 `actor_id` and `actions | graph_wide`, rejects `http://` token targets, and confirms admin tokens cannot write `main`).
 
 ## Standard Review-Branch Lifecycle
 1. Fork + load on review branch: `load_batches.py --from main --branch ingest/<batch_id> --mode merge`.
