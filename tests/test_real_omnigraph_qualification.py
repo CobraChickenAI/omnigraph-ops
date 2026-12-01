@@ -67,6 +67,16 @@ node Artifact {
     title: String @index
 }
 
+node ContentUnit {
+    slug: String @key
+    title: String @index
+    publish_eligibility: enum(public_candidate, published, internal) @index
+    content_kind: String?
+    audience: String?
+    pillar: String?
+    tags: [String]?
+}
+
 node GraphPolicy {
     slug: String @key
     name: String @index
@@ -105,6 +115,16 @@ query spans_without_source() {
     }
     return { $s.slug }
     order { $s.slug asc }
+}
+
+query public_content_incomplete_metadata() {
+    match {
+        $cu: ContentUnit
+        $cu.publish_eligibility in ["public_candidate", "published"]
+        ($cu.content_kind is null or $cu.audience is null or $cu.pillar is null or $cu.tags is null)
+    }
+    return { $cu.slug, $cu.title }
+    order { $cu.slug asc }
 }
 """
 
@@ -335,6 +355,82 @@ def test_real_standalone_pipeline_roundtrip_and_idempotency(tmp_path: Path) -> N
         text=True,
     )
     assert bad_insert.returncode != 0
+
+    # Live error-level GraphPolicy check on ContentUnit metadata completeness
+    cu_branch = "cu-meta-check"
+    cu_bad_file = tmp_path / "cu_bad.jsonl"
+    cu_bad_rows = [
+        {
+            "type": "GraphPolicy",
+            "data": {
+                "slug": "pol-pub-content-metadata",
+                "name": "Public ContentUnits require full metadata",
+                "statement": "Every public ContentUnit must define content_kind, audience, pillar, and tags.",
+                "severity": "error",
+                "check_query": "public_content_incomplete_metadata",
+                "status": "active",
+            },
+        },
+        {
+            "type": "ContentUnit",
+            "data": {
+                "slug": "cu-pub-1",
+                "title": "Public Overview",
+                "publish_eligibility": "public_candidate",
+            },
+        },
+    ]
+    cu_bad_file.write_text("\n".join(json.dumps(r) for r in cu_bad_rows) + "\n", encoding="utf-8")
+    load_cu_bad = run_load_batches(
+        schema_path=schema_p,
+        nodes_path=cu_bad_file,
+        target=str(graph_dir),
+        from_branch="main",
+        branch=cu_branch,
+    )
+    assert load_cu_bad["status"] == "PASS"
+
+    ver_cu_bad = verify_graph_stream(
+        schema_path=schema_p,
+        target=str(graph_dir),
+        branch=cu_branch,
+        governance_gq=gov_p,
+    )
+    assert ver_cu_bad["status"] == "FAIL"
+    assert ver_cu_bad["policy_checks"]["pol-pub-content-metadata"]["row_count"] == 1
+
+    cu_good_file = tmp_path / "cu_good.jsonl"
+    cu_good_file.write_text(
+        json.dumps({
+            "type": "ContentUnit",
+            "data": {
+                "slug": "cu-pub-1",
+                "title": "Public Overview",
+                "publish_eligibility": "public_candidate",
+                "content_kind": "guide",
+                "audience": "Data and platform engineers",
+                "pillar": "agent-infrastructure",
+                "tags": ["omnigraph", "schema", "verification"],
+            },
+        }) + "\n",
+        encoding="utf-8",
+    )
+    load_cu_good = run_load_batches(
+        schema_path=schema_p,
+        nodes_path=cu_good_file,
+        target=str(graph_dir),
+        branch=cu_branch,
+    )
+    assert load_cu_good["status"] == "PASS"
+
+    ver_cu_good = verify_graph_stream(
+        schema_path=schema_p,
+        target=str(graph_dir),
+        branch=cu_branch,
+        governance_gq=gov_p,
+    )
+    assert ver_cu_good["status"] == "PASS", ver_cu_good["failures"]
+    assert ver_cu_good["policy_checks"]["pol-pub-content-metadata"]["row_count"] == 0
 
 
 @pytest.mark.skipif(
