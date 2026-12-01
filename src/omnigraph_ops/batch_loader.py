@@ -82,14 +82,21 @@ def plan_batches(
     if max_bytes >= 32 * 1024 * 1024:
         raise OmniOpsError(f"--max-bytes must stay strictly < 32 MiB (got {max_bytes})", EXIT_PREFLIGHT)
 
-    all_node_keys = {nkey for nkey, _, _ in nodes}
+    node_pos = {nkey: idx for idx, (nkey, _, _) in enumerate(nodes)}
+    all_node_keys = set(node_pos.keys())
     downward_edges_by_src: dict[tuple[str, str], list[int]] = {}
     intra_edges_by_src: dict[tuple[str, str], list[int]] = {}
 
-    for e_idx, (src_key, dst_key, _, _, is_req) in enumerate(edges):
-        if src_key in all_node_keys and (dst_key not in all_node_keys or is_req):
+    for e_idx, (src_key, dst_key, _, _, _) in enumerate(edges):
+        src_idx = node_pos.get(src_key)
+        if src_idx is None:
+            continue
+        dst_idx = node_pos.get(dst_key)
+        # Edges pointing outside --nodes or backward to an earlier node in --nodes must
+        # reserve byte budget and flush atomically in the same batch as src_key.
+        if dst_idx is None or dst_idx < src_idx:
             downward_edges_by_src.setdefault(src_key, []).append(e_idx)
-        elif src_key in all_node_keys:
+        else:
             intra_edges_by_src.setdefault(src_key, []).append(e_idx)
 
     batches: list[tuple[str, list[str]]] = []
@@ -114,13 +121,20 @@ def plan_batches(
                     continue
                 _, dst_key, eraw, ebl, is_req = edges[e_idx]
                 if dst_key in all_node_keys and dst_key not in loaded_node_keys and dst_key not in batch_keys and is_req:
-                    # Target is in a later batch; defer unless dst is already available
-                    continue
+                    raise OmniOpsError(
+                        f"Backward/downward required @card edge for {nk} -> {dst_key} has unloaded target",
+                        EXIT_LOAD,
+                    )
                 if batch_count + 1 <= max_entities and batch_bytes + ebl <= max_bytes:
                     batch_lines.append(eraw)
                     placed_edges.add(e_idx)
                     batch_count += 1
                     batch_bytes += ebl
+                elif is_req:
+                    raise OmniOpsError(
+                        f"Required @card edge for {nk} -> {dst_key} exceeded batch budget during flush",
+                        EXIT_LOAD,
+                    )
 
         for nk, _, _ in cur_nodes:
             for e_idx in intra_edges_by_src.get(nk, ()):
