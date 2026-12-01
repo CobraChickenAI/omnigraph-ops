@@ -12,7 +12,7 @@ import re
 import sys
 import time
 from collections import Counter, defaultdict
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 from typing import Any
@@ -188,6 +188,124 @@ def make_mock_adjudicator(*, merge_cos: float = 0.92, relate_cos: float = 0.80) 
     return _adj
 
 
+REVIEW_QUEUE_COS_DEFAULT = 0.90
+
+VERSION_TOKEN_RE = re.compile(r"\b(?:v\d+(?:[._-]\d+)*|vol[-_\s]*\d+|part[-_\s]*\d+|phase[-_\s]*\d+)\b", re.IGNORECASE)
+
+DEFAULT_VARIANT_MARKERS = (
+    "plain-language",
+    "transcript",
+    "clean-room",
+    "dossier",
+    "spec",
+    "specification",
+    "visual",
+    "baseline",
+    "deep",
+    "summary",
+    "synthesis",
+    "genealogy",
+    "guide",
+    "playbook",
+    "rfc",
+    "adr",
+)
+
+DEFAULT_OPPOSING_MARKER_PAIRS = (
+    ("scale-up", "scale-out"),
+    ("human-in-the-loop", "human-out-of-the-loop"),
+    ("read-only", "read-write"),
+    ("online", "offline"),
+    ("sync", "async"),
+    ("push", "pull"),
+    ("centralized", "decentralized"),
+)
+
+
+def _norm_version_tokens(text: str) -> set[str]:
+    return {
+        re.sub(r"[^a-z0-9]+", "-", m.lower()).strip("-")
+        for m in VERSION_TOKEN_RE.findall(text.lower())
+        if re.sub(r"[^a-z0-9]+", "-", m.lower()).strip("-")
+    }
+
+
+def is_obviously_distinct_pair(
+    etype: str,
+    p_slug: str,
+    p_label: str,
+    c_slug: str,
+    c_label: str,
+    *,
+    extra_opposing_pairs: Sequence[tuple[str, str]] = (),
+    extra_variant_markers: Sequence[str] = (),
+) -> bool:
+    """Return True when a high-cosine unmerged pair represents clearly distinct siblings."""
+    p_text = f"{p_slug} {p_label}".lower()
+    c_text = f"{c_slug} {c_label}".lower()
+
+    p_vers = _norm_version_tokens(p_text)
+    c_vers = _norm_version_tokens(c_text)
+    if (p_vers or c_vers) and p_vers != c_vers:
+        return True
+
+    for left, right in (*DEFAULT_OPPOSING_MARKER_PAIRS, *extra_opposing_pairs):
+        if (left in p_text and right in c_text) or (right in p_text and left in c_text):
+            return True
+
+    if etype in ("Artifact", "Document", "ContentUnit"):
+        p_norm = f"-{re.sub(r'[^a-z0-9]+', '-', p_text).strip('-')}-"
+        c_norm = f"-{re.sub(r'[^a-z0-9]+', '-', c_text).strip('-')}-"
+        markers = (*DEFAULT_VARIANT_MARKERS, *extra_variant_markers)
+        p_marks = {w for w in markers if f"-{w}-" in p_norm}
+        c_marks = {w for w in markers if f"-{w}-" in c_norm}
+        if (p_marks or c_marks) and p_marks != c_marks:
+            return True
+
+    return False
+
+
+def _item_cache_key(entry: dict[str, Any], model_id: str) -> str:
+    """Position-independent Stage 3 cache key (excludes item_id/doc_pos)."""
+    cand_sig = sorted(
+        (str(c.get("slug") or ""), round(float(c.get("cosine") or 0.0), 4))
+        for c in (entry.get("candidates") or [])
+    )
+    payload = {
+        "model": model_id,
+        "sys": DEDUPE_SYSTEM,
+        "type": entry.get("type"),
+        "proposed_slug": entry.get("proposed_slug"),
+        "proposed_text": entry.get("proposed_text"),
+        "candidates": cand_sig,
+    }
+    raw = json.dumps(payload, sort_keys=True, ensure_ascii=False)
+    return hashlib.sha256(raw.encode("utf-8")).hexdigest()[:16]
+
+
+def _read_item_cache(entry: dict[str, Any], cache_dir: Path, model_id: str) -> dict[str, Any] | None:
+    ipath = cache_dir / f"item_{_item_cache_key(entry, model_id)}.json"
+    if not ipath.exists():
+        return None
+    try:
+        obj = json.loads(ipath.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return None
+    if isinstance(obj, dict) and obj.get("action"):
+        res = dict(obj)
+        res["item_id"] = entry["item_id"]
+        return res
+    return None
+
+
+def _write_item_cache(entry: dict[str, Any], dec: dict[str, Any], cache_dir: Path, model_id: str) -> None:
+    ipath = cache_dir / f"item_{_item_cache_key(entry, model_id)}.json"
+    if ipath.exists():
+        return
+    clean_dec = {k: v for k, v in dec.items() if k != "item_id"}
+    atomic_write_json(ipath, clean_dec, indent=None)
+
+
 def _unique_disambiguated_slug(base: str, seed: str, taken: set[str]) -> str:
     suffix = hashlib.sha256(seed.encode("utf-8")).hexdigest()[:6]
     cand = clean_slug(f"{base[:84]}-{suffix}")
@@ -252,13 +370,16 @@ def run_wave_dedupe(
     workers: int = 8,
     cos_threshold: float = 0.70,
     jacc_threshold: float = 0.35,
-    ambiguous_cos: float = 0.84,
+    ambiguous_cos: float = REVIEW_QUEUE_COS_DEFAULT,
     fail_on_ambiguous: bool = False,
     model: str = "gemini-3.8-flash",
     service_tier: str = "standard",
     mock_llm: bool = False,
     api_key: str = "",
     adjudicator: AdjudicatorFn | None = None,
+    use_item_cache: bool = True,
+    extra_opposing_pairs: Sequence[tuple[str, str]] = (),
+    extra_variant_markers: Sequence[str] = (),
 ) -> dict[str, Any]:
     schema = parse_pg_schema(schema_path)
     embed_fields: dict[str, tuple[str, str]] = {}
@@ -340,6 +461,8 @@ def run_wave_dedupe(
     cache_dir.mkdir(parents=True, exist_ok=True)
     gate = RateLimitGate()
 
+    cache_model = f"mock:{model}" if (mock_llm or adjudicator is not None) else model
+
     if adjudicator is not None:
         adj_fn = adjudicator
     elif mock_llm:
@@ -350,7 +473,7 @@ def run_wave_dedupe(
 
         def _live_adj(batch: list[dict[str, Any]]) -> tuple[dict[str, dict[str, Any]], dict[str, int]]:
             prompt_body = json.dumps(batch, ensure_ascii=False, indent=2)
-            ckey = hashlib.sha256(f"{DEDUPE_SYSTEM}\0{model}\0{prompt_body}".encode()).hexdigest()[:16]
+            ckey = hashlib.sha256(f"{DEDUPE_SYSTEM}\0{cache_model}\0{prompt_body}".encode()).hexdigest()[:16]
             cpath = cache_dir / f"adj_{ckey}.json"
             if cpath.exists():
                 cached = json.loads(cpath.read_text(encoding="utf-8"))
@@ -383,17 +506,96 @@ def run_wave_dedupe(
     def run_adj_batches(queue: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
         if not queue:
             return {}
-        chunks = [queue[i : i + adjudicate_batch_size] for i in range(0, len(queue), adjudicate_batch_size)]
-        stats["adjudication_api_calls"] += len(chunks)
         merged: dict[str, dict[str, Any]] = {}
+        remaining: list[dict[str, Any]] = []
+
+        if use_item_cache:
+            # 1. Check legacy batch cache adj_<sha16>.json first and hydrate item_*.json on hit.
+            for idx in range(0, len(queue), adjudicate_batch_size):
+                orig_chunk = queue[idx : idx + adjudicate_batch_size]
+                prompt_body = json.dumps(orig_chunk, ensure_ascii=False, indent=2)
+                b_hit: dict[str, dict[str, Any]] = {}
+                for mkey in dict.fromkeys((cache_model, model)):
+                    ckey = hashlib.sha256(f"{DEDUPE_SYSTEM}\0{mkey}\0{prompt_body}".encode()).hexdigest()[:16]
+                    cpath = cache_dir / f"adj_{ckey}.json"
+                    if cpath.exists():
+                        try:
+                            cached = json.loads(cpath.read_text(encoding="utf-8"))
+                            by_id = {e["item_id"]: e for e in orig_chunk}
+                            for d in cached.get("decisions", []):
+                                iid = d.get("item_id")
+                                if iid in by_id and d.get("action"):
+                                    b_hit[iid] = d
+                                    _write_item_cache(by_id[iid], d, cache_dir, cache_model)
+                            stats["cache_batch_hits"] += len(b_hit)
+                            break
+                        except (OSError, json.JSONDecodeError):
+                            b_hit = {}
+                for entry in orig_chunk:
+                    iid = entry["item_id"]
+                    if iid in b_hit:
+                        merged[iid] = b_hit[iid]
+                    else:
+                        # 2. Fall back to position-independent per-item cache item_<sha16>.json.
+                        cached_item = _read_item_cache(entry, cache_dir, cache_model)
+                        if cached_item is not None:
+                            merged[iid] = cached_item
+                            stats["cache_item_hits"] += 1
+                        else:
+                            remaining.append(entry)
+        else:
+            remaining = list(queue)
+
+        if not remaining:
+            return merged
+
+        stats["adjudication_uncached_items"] += len(remaining)
+        chunks = [remaining[i : i + adjudicate_batch_size] for i in range(0, len(remaining), adjudicate_batch_size)]
+        stats["adjudication_api_calls"] += len(chunks)
         with ThreadPoolExecutor(max_workers=max(1, min(workers, len(chunks)))) as pool:
             futs = [pool.submit(adj_fn, ch) for ch in chunks]
+            by_id_rem = {e["item_id"]: e for e in remaining}
             for fut in as_completed(futs):
                 decs, u = fut.result()
                 merged.update(decs)
+                if use_item_cache:
+                    for iid, dec in decs.items():
+                        if iid in by_id_rem and dec.get("action"):
+                            _write_item_cache(by_id_rem[iid], dec, cache_dir, cache_model)
                 for uk, uv in u.items():
                     usage_totals[uk] += int(uv)
         return merged
+
+    def maybe_queue_review(
+        *,
+        ntype: str,
+        proposed_slug: str,
+        proposed_label: str,
+        max_sim: float,
+        cands_list: list[dict[str, Any]],
+        action_taken: str,
+    ) -> None:
+        if action_taken != "create_new" or max_sim < ambiguous_cos or not cands_list:
+            return
+        top_cand = str(cands_list[0].get("slug") or "")
+        top_label = str(cands_list[0].get("snippet") or "")
+        if is_obviously_distinct_pair(
+            ntype,
+            proposed_slug,
+            proposed_label,
+            top_cand,
+            top_label,
+            extra_opposing_pairs=extra_opposing_pairs,
+            extra_variant_markers=extra_variant_markers,
+        ):
+            stats["review_queue_suppressed"] += 1
+            return
+        review_queue.append({
+            "type": ntype,
+            "proposed_slug": proposed_slug,
+            "max_cos": round(float(max_sim), 4),
+            "top_candidate": top_cand,
+        })
 
     def register_new(ntype: str, final_slug: str, data: dict[str, Any], stext: str, vec: list[float], toks: set[str]) -> None:
         nd = dict(data)
@@ -515,15 +717,14 @@ def run_wave_dedupe(
                 rec["relate_target"] = tgt_val
                 rec["relation_type"] = dec.get("relation_type") or "related"
             else:
-                if rec.get("max_cos", 0.0) >= ambiguous_cos and act == "create_new":
-                    cands_list = rec.get("cands") or []
-                    top_cand = cands_list[0]["slug"] if cands_list else None
-                    review_queue.append({
-                        "type": ntype,
-                        "proposed_slug": rec["p_slug"],
-                        "max_cos": round(float(rec["max_cos"]), 4),
-                        "top_candidate": top_cand,
-                    })
+                maybe_queue_review(
+                    ntype=ntype,
+                    proposed_slug=rec["p_slug"],
+                    proposed_label=rec["stext"],
+                    max_sim=float(rec.get("max_cos", 0.0)),
+                    cands_list=list(rec.get("cands") or []),
+                    action_taken="create_new" if act in (None, "create_new") else str(act),
+                )
                 rec["status"] = "create_new_interwave"
 
         # Step W.3: Batched 3-pass intra-wave Union-Find resolution
@@ -628,6 +829,16 @@ def run_wave_dedupe(
                         "to": root,
                         "data": {"relation": idec.get("relation_type") or "other"},
                     })
+            elif rec.get("_intra_meta") is not None:
+                max_i_cos, _, i_cands = rec["_intra_meta"]
+                maybe_queue_review(
+                    ntype=ntype,
+                    proposed_slug=rec["p_slug"],
+                    proposed_label=rec["stext"],
+                    max_sim=float(max_i_cos),
+                    cands_list=list(i_cands),
+                    action_taken="create_new" if iact in (None, "create_new") else str(iact),
+                )
 
     # Remap input edges using typed (src_type, slug) -> final_slug and dedupe by schema @key tuple
     deduped_edges: dict[tuple[Any, ...], dict[str, Any]] = {}
@@ -699,9 +910,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--wave-size", type=int, default=40)
     parser.add_argument("--adjudicate-batch-size", type=int, default=20)
     parser.add_argument("--workers", type=int, default=8)
-    parser.add_argument("--cos-threshold", type=float, default=0.70)
+    parser.add_argument("--cos-threshold", "--dedupe-min-cosine", dest="cos_threshold", type=float, default=0.70)
     parser.add_argument("--jacc-threshold", type=float, default=0.35)
-    parser.add_argument("--ambiguous-cos", type=float, default=0.84)
+    parser.add_argument("--ambiguous-cos", type=float, default=REVIEW_QUEUE_COS_DEFAULT)
     parser.add_argument("--fail-on-ambiguous", action="store_true")
     parser.add_argument("--model", default="gemini-3.8-flash")
     parser.add_argument("--service-tier", choices=["standard", "flex"], default="standard")
