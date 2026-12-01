@@ -13,6 +13,7 @@ from omnigraph_ops import (
     extract_schema,
     local_tls,
     manifest_check,
+    pairwise,
     preflight,
     verify_stream,
     wave_dedupe,
@@ -29,6 +30,7 @@ SUBCOMMANDS = {
     "load": batch_loader.main,
     "verify": verify_stream.main,
     "manifest-check": manifest_check.main,
+    "screen-citations": pairwise.main,
     "tls-gateway": local_tls.main,
 }
 
