@@ -9,12 +9,12 @@ import os
 import subprocess
 import sys
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
-from typing import Any
+from typing import Any, TypeGuard
 
-from omnigraph_ops.config_io import atomic_write_json, atomic_write_text, sha256_bytes
+from omnigraph_ops.config_io import atomic_write_json, atomic_write_text, sha256_bytes, sha256_text
 from omnigraph_ops.errors import EXIT_LOAD, EXIT_PREFLIGHT, OmniOpsError
 from omnigraph_ops.rate_limit import RateLimitGate, parse_retry_hint_seconds
 from omnigraph_ops.schema_ir import parse_pg_schema
@@ -173,6 +173,54 @@ def run_one_shard(
     raise OmniOpsError(f"Shard {shard_idx:04d} failed after {max_retries} attempts: {last_err}", EXIT_LOAD)
 
 
+def _is_valid_vector(vec: Any, expected_dim: int) -> TypeGuard[list[float]]:
+    if not isinstance(vec, list) or len(vec) != expected_dim:
+        return False
+    sq = 0.0
+    for v in vec:
+        if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(float(v)):
+            return False
+        fv = float(v)
+        sq += fv * fv
+    return sq > 0.0
+
+
+def _load_prior_vector_map(
+    prior_paths: Sequence[Path],
+    expected_dim: int,
+    target_by_type: dict[str, str],
+    source_by_type: dict[str, str],
+) -> dict[tuple[str, str, str], list[float]]:
+    """Index valid prior vectors by `(type, slug, sha256(source_text))`."""
+    index: dict[tuple[str, str, str], list[float]] = {}
+    for ppath in prior_paths:
+        if not ppath.exists():
+            continue
+        for ln in ppath.read_text(encoding="utf-8").splitlines():
+            stripped = ln.strip()
+            if not stripped:
+                continue
+            try:
+                obj = json.loads(stripped)
+            except json.JSONDecodeError:
+                continue
+            ntype = obj.get("type")
+            data = obj.get("data")
+            if not ntype or not isinstance(data, dict):
+                continue
+            slug = str(data.get("slug") or "")
+            if not slug:
+                continue
+            tfield = target_by_type.get(str(ntype), "embedding")
+            sfield = source_by_type.get(str(ntype), "text")
+            vec = data.get(tfield)
+            if not _is_valid_vector(vec, expected_dim):
+                continue
+            src_hash = sha256_text(str(data.get(sfield) or data.get("search_text") or ""))
+            index[(str(ntype), slug, src_hash)] = vec
+    return index
+
+
 def run_embed_parallel(
     *,
     input_path: Path,
@@ -188,6 +236,7 @@ def run_embed_parallel(
     api_key_env: str = "",
     bin_path: str = "omnigraph",
     reembed_all: bool = False,
+    prior_embeddings: Sequence[Path] | None = None,
     runner: ShardRunner = _default_runner,
     gate: RateLimitGate | None = None,
 ) -> dict[str, Any]:
@@ -210,9 +259,13 @@ def run_embed_parallel(
         raise OmniOpsError(f"Invalid embedding dimension in {spec_path}: {expected_dim}", EXIT_PREFLIGHT)
 
     target_by_type: dict[str, str] = {}
+    source_by_type: dict[str, str] = {}
     for type_name, cfg in (spec_obj.get("types") or {}).items():
-        if isinstance(cfg, dict) and cfg.get("target"):
-            target_by_type[str(type_name)] = str(cfg["target"])
+        if isinstance(cfg, dict):
+            if cfg.get("target"):
+                target_by_type[str(type_name)] = str(cfg["target"])
+            if cfg.get("source"):
+                source_by_type[str(type_name)] = str(cfg["source"])
 
     raw_lines: list[str] = []
     parsed_rows: list[dict[str, Any]] = []
@@ -235,54 +288,98 @@ def run_embed_parallel(
             "dimension": expected_dim,
             "input_rows": 0,
             "output_rows": 0,
+            "reused_rows": 0,
+            "embedded_rows": 0,
             "shards": 0,
             "cached_shards": 0,
             "elapsed_sec": 0.0,
         }
 
+    # Incremental Stage 2 reuse: match unchanged (type, slug, source_text) against prior_embeddings
+    # before sharding so deleting one document never shifts 250-row shard boundaries.
+    prior_index = (
+        _load_prior_vector_map(prior_embeddings, expected_dim, target_by_type, source_by_type)
+        if (prior_embeddings and not reembed_all)
+        else {}
+    )
+    reused_lines_by_pos: dict[int, str] = {}
+    todo_positions: list[int] = []
+    todo_raw_lines: list[str] = []
+    todo_rows: list[dict[str, Any]] = []
+
+    for pos, (rline, row) in enumerate(zip(raw_lines, parsed_rows, strict=True)):
+        ntype = str(row.get("type") or "")
+        data = row.get("data") or {}
+        slug = str(data.get("slug") or "")
+        sfield = source_by_type.get(ntype, "text")
+        src_hash = sha256_text(str(data.get(sfield) or data.get("search_text") or ""))
+        vec = prior_index.get((ntype, slug, src_hash))
+        if vec is not None:
+            tfield = target_by_type.get(ntype, "embedding")
+            updated_row = {**row, "data": {**data, tfield: vec}}
+            reused_lines_by_pos[pos] = json.dumps(updated_row, ensure_ascii=False)
+        else:
+            todo_positions.append(pos)
+            todo_raw_lines.append(rline)
+            todo_rows.append(row)
+
     shards: list[tuple[int, list[str], list[dict[str, Any]]]] = []
-    for idx, start in enumerate(range(0, len(raw_lines), shard_size)):
+    for idx, start in enumerate(range(0, len(todo_raw_lines), shard_size)):
         end = start + shard_size
-        shards.append((idx, raw_lines[start:end], parsed_rows[start:end]))
+        shards.append((idx, todo_raw_lines[start:end], todo_rows[start:end]))
 
     active_gate = gate or RateLimitGate(min_interval_s=min_interval_s)
     t0 = time.monotonic()
     results_by_idx: dict[int, dict[str, Any]] = {}
 
-    with ThreadPoolExecutor(max_workers=min(workers, len(shards))) as pool:
-        futures = {
-            pool.submit(
-                run_one_shard,
-                shard_idx=s_idx,
-                shard_raw_lines=s_lines,
-                shard_rows=s_rows,
-                cache_dir=resolved_cache,
-                spec_path=spec_path,
-                spec_hash=spec_hash,
-                expected_dim=expected_dim,
-                target_by_type=target_by_type,
-                max_retries=max_retries,
-                env=env,
-                gate=active_gate,
-                bin_path=bin_path,
-                runner=runner,
-                reembed_all=reembed_all,
-            ): s_idx
-            for s_idx, s_lines, s_rows in shards
-        }
-        for fut in as_completed(futures):
-            res = fut.result()
-            results_by_idx[int(res["shard"])] = res
+    if shards:
+        with ThreadPoolExecutor(max_workers=min(workers, len(shards))) as pool:
+            futures = {
+                pool.submit(
+                    run_one_shard,
+                    shard_idx=s_idx,
+                    shard_raw_lines=s_lines,
+                    shard_rows=s_rows,
+                    cache_dir=resolved_cache,
+                    spec_path=spec_path,
+                    spec_hash=spec_hash,
+                    expected_dim=expected_dim,
+                    target_by_type=target_by_type,
+                    max_retries=max_retries,
+                    env=env,
+                    gate=active_gate,
+                    bin_path=bin_path,
+                    runner=runner,
+                    reembed_all=reembed_all,
+                ): s_idx
+                for s_idx, s_lines, s_rows in shards
+            }
+            for fut in as_completed(futures):
+                res = fut.result()
+                results_by_idx[int(res["shard"])] = res
+
+    embedded_lines_by_pos: dict[int, str] = {}
+    emb_cursor = 0
+    for s_idx in range(len(shards)):
+        emb_path = Path(results_by_idx[s_idx]["emb_path"])
+        for ln in emb_path.read_text(encoding="utf-8").splitlines():
+            stripped = ln.strip()
+            if stripped:
+                embedded_lines_by_pos[todo_positions[emb_cursor]] = stripped
+                emb_cursor += 1
+
+    if emb_cursor != len(todo_positions):
+        raise OmniOpsError(f"Embedded line count {emb_cursor} != uncached line count {len(todo_positions)}", EXIT_LOAD)
 
     tmp_out = output_path.with_name(output_path.name + ".tmp")
     out_count = 0
     with tmp_out.open("w", encoding="utf-8") as outf:
-        for s_idx in range(len(shards)):
-            emb_path = Path(results_by_idx[s_idx]["emb_path"])
-            for ln in emb_path.read_text(encoding="utf-8").splitlines():
-                if ln.strip():
-                    outf.write(ln.rstrip("\n") + "\n")
-                    out_count += 1
+        for pos in range(len(raw_lines)):
+            line_out = reused_lines_by_pos.get(pos) or embedded_lines_by_pos.get(pos)
+            if line_out is None:
+                raise OmniOpsError(f"Missing assembled output row at index {pos}", EXIT_LOAD)
+            outf.write(line_out + "\n")
+            out_count += 1
 
     if out_count != len(raw_lines):
         raise OmniOpsError(f"Concatenated line count {out_count} != input line count {len(raw_lines)}", EXIT_LOAD)
@@ -297,9 +394,11 @@ def run_embed_parallel(
         "dimension": expected_dim,
         "input_rows": len(raw_lines),
         "output_rows": out_count,
+        "reused_rows": len(reused_lines_by_pos),
+        "embedded_rows": len(todo_positions),
         "shards": len(shards),
         "cached_shards": cached_count,
-        "workers": min(workers, len(shards)),
+        "workers": min(workers, len(shards)) if shards else 0,
         "elapsed_sec": elapsed,
         "sec_per_row": round(elapsed / max(1, len(raw_lines)), 5),
     }
@@ -321,6 +420,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--model", default="", help="Override OMNIGRAPH_EMBED_MODEL")
     parser.add_argument("--api-key-env", default="", help="Env var name required to be set if non-empty")
     parser.add_argument("--reembed-all", action="store_true")
+    parser.add_argument(
+        "--prior-embeddings",
+        action="append",
+        default=[],
+        help="Optional prior *_emb.jsonl files to reuse matching (type, slug, source_text) vectors cleanly",
+    )
     parser.add_argument("--json-report", default="", help="Optional JSON summary output path")
     args = parser.parse_args(argv)
 
@@ -353,6 +458,7 @@ def main(argv: list[str] | None = None) -> int:
             model=args.model,
             api_key_env=args.api_key_env,
             reembed_all=args.reembed_all,
+            prior_embeddings=[Path(p) for p in args.prior_embeddings],
         )
         if args.json_report:
             atomic_write_json(Path(args.json_report), report)
