@@ -157,10 +157,17 @@ def check_server_auth(
         return [exc.detail]
 
     if target in targets:
-        auth_provider = ((targets[target].get("auth") or {}).get("provider")) or "unknown"
+        tcfg = targets[target]
+        auth_provider = ((tcfg.get("auth") or {}).get("provider")) or "unknown"
+        endpoint = str(tcfg.get("endpoint") or "")
         if auth_provider == "anonymous":
             failures.append(
                 f"Auth guardrail: target {target!r} uses anonymous auth; enable bearer token + Cedar policy before pipeline writes"
+            )
+        if auth_provider == "token" and endpoint.lower().startswith("http://"):
+            failures.append(
+                f"TLS guardrail: target {target!r} uses provider='token' with insecure endpoint={endpoint!r}; "
+                "Omnigraph 0.17+ requires https:// + transport.tls.ca.file (front loopback servers with local_tls_gateway.py)"
             )
 
     try:
@@ -170,7 +177,7 @@ def check_server_auth(
         return failures
 
     actor = acc.get("actor_id") or acc.get("actor")
-    allowed = set(acc.get("actions") or acc.get("allowed") or [])
+    allowed = set(acc.get("actions") or acc.get("allowed") or []) | set(acc.get("graph_wide") or [])
     if not actor or actor == "anonymous":
         failures.append(f"Auth guardrail: access returned unauthenticated actor={actor!r} on {target!r}")
     forbidden = {"change", "branch_merge", "schema_apply"} & allowed
