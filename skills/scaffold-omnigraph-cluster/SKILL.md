@@ -21,15 +21,16 @@ Set up a repeatable, Cedar-enforced Omnigraph deployment where automated pipelin
    - Follow [source-manifest-contract.md](../../references/source-manifest-contract.md) so upstream connectors emit normalized `manifest.jsonl` + `coverage.json`.
    - Validate before downstream stages:
      ```bash
-     uv run ../../scripts/manifest_check.py --manifest <manifest.jsonl> --coverage <coverage.json>
+     uv run ../../scripts/manifest_check.py --manifest <manifest.jsonl> --coverage <coverage.json> --third-party-overrides <overrides.json>
      ```
 
 3. **Serve locally with real bearer auth + HTTPS (when running `omnigraph-server`):**
-   - The CLI sends bearer tokens only over HTTPS. Start `omnigraph-server` bound to loopback HTTP with `OMNIGRAPH_SERVER_BEARER_TOKENS_JSON`, then front it with [local_tls_gateway.py](../../scripts/local_tls_gateway.py):
+   - `omnigraph` `0.17.1+` refuses `http://` endpoints on `provider: token` targets. Start `omnigraph-server` bound to loopback HTTP (`127.0.0.1:8081`) with `OMNIGRAPH_SERVER_BEARER_TOKENS_JSON`, then front it with [local_tls_gateway.py](../../scripts/local_tls_gateway.py):
      ```bash
-     uv run ../../scripts/local_tls_gateway.py --listen 127.0.0.1:8443 --upstream 127.0.0.1:8080
+     uv run ../../scripts/local_tls_gateway.py --listen 127.0.0.1:8443 --upstream 127.0.0.1:8081
      ```
-   - Configure `~/.omnigraph/config.yaml` targets (`<name>-pipeline`, `<name>-admin`) pointing at `https://127.0.0.1:8443` with `transport.tls.ca` referencing the printed `ca.pem`.
+   - Never pass `--writers-stopped` to `omnigraph cluster apply --config <dir>` (CLI rejects it with exit `64`).
+   - Configure `~/.omnigraph/config.yaml` targets (`<name>-pipeline`, `<name>-admin`) pointing at `https://127.0.0.1:8443/` with `transport.tls.ca.file` referencing the printed `ca.pem`.
 
 4. **Run Stage 0 fail-closed preflight:**
    ```bash
