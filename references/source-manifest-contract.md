@@ -28,3 +28,7 @@ Every run must account for every enabled source declared in `sources_config`:
   - `seen == accepted + rejected + already_present + failed`
   - `failed == 0`
   - `(accepted + already_present) > 0` unless an explicit non-empty `zero_reason` is logged.
+
+## Third-Party Inbox Protection & Public Metadata Gate
+- **Normalized stem & copyright header detection (`manifest_check.py`):** Pass `--third-party-overrides overrides.json` (`reclassify_third_party_ref` paths + `reclassify_third_party_ref_stems`) and run `detect_third_party_copyright_header()` (`© 20xx ... All rights reserved`) + `classify_against_catalog(...)` during connector pulls so third-party books dropped into an inbox folder classify as `already_present` (linking to the canonical `third_party_ref` slug) instead of leaking as first-party claims or public `ContentUnit`s.
+- **Public metadata policy gate:** Populate `content_kind`, `audience`, `pillar`, and `tags` on every `public_candidate`/`published` `ContentUnit` and enforce completeness with the error-severity `public_content_incomplete_metadata()` query in [governance_template.gq](../resources/queries/governance_template.gq).
