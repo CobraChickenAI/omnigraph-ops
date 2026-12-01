@@ -32,3 +32,15 @@ query claims_without_chunk()
     return { $cl.slug, $cl.statement }
     order { $cl.slug asc }
 }
+
+query public_content_incomplete_metadata()
+    @description("Publishing quality check: public_candidate or published ContentUnits missing content_kind, audience, pillar, or tags.")
+{
+    match {
+        $cu: ContentUnit
+        $cu.publish_eligibility in ["public_candidate", "published"]
+        ($cu.content_kind is null or $cu.audience is null or $cu.pillar is null or $cu.tags is null)
+    }
+    return { $cu.slug, $cu.title, $cu.content_kind, $cu.audience, $cu.pillar }
+    order { $cu.slug asc }
+}
