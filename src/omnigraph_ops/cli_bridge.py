@@ -169,6 +169,42 @@ def cluster_force_unlock(target: str, lock_id: str, bin_path: str = "omnigraph")
         )
 
 
+def cluster_apply(
+    *,
+    target: str,
+    config_dir: Path | None = None,
+    deployment_id: str = "",
+    actor: str = "",
+    writers_stopped: bool = False,
+    yes: bool = False,
+    bin_path: str = "omnigraph",
+) -> dict[str, Any]:
+    """Run `omnigraph cluster apply`; rejects `--config` + `--writers-stopped` (CLI exit 64)."""
+    if config_dir is not None and writers_stopped:
+        raise OmniOpsError(
+            "omnigraph cluster apply rejects --writers-stopped when --config is supplied (exit 64); omit --writers-stopped.",
+            EXIT_PREFLIGHT,
+        )
+    cmd = [bin_path, "cluster", "apply", "--target", target, "--json"]
+    if config_dir is not None:
+        cmd.extend(["--config", str(config_dir)])
+    if deployment_id:
+        cmd.extend(["--deployment-id", deployment_id])
+    if actor:
+        cmd.extend(["--as", actor])
+    if writers_stopped:
+        cmd.append("--writers-stopped")
+    if yes:
+        cmd.append("--yes")
+    proc = subprocess.run(cmd, capture_output=True, text=True)
+    if proc.returncode != 0:
+        raise OmniOpsError(
+            f"omnigraph cluster apply failed (exit {proc.returncode}): {(proc.stderr or proc.stdout).strip()[-500:]}",
+            EXIT_LOAD,
+        )
+    return parse_json_tail(proc.stdout)
+
+
 def list_targets(bin_path: str = "omnigraph") -> dict[str, Any]:
     proc = subprocess.run([bin_path, "target", "list", "--json"], capture_output=True, text=True)
     if proc.returncode != 0:
