@@ -36,7 +36,7 @@ Prove every structural, vector, verbatim-quote, hygiene, and `GraphPolicy` invar
    - Pass `--prev-snapshot-json <prior_snapshot.json>` to `verify_stream.py` against an unchanged source snapshot to prove `node_counts`, `edge_counts`, and `slugs_by_type` show zero drift.
 
 4. **Prove your gates can fail (synthetic negative tests):**
-   - Adapt [test_gates_template.py](../../resources/tests/test_gates_template.py) to test your domain's `GraphPolicy` / hygiene / schema gates with positive control + R8 rerun + per-rule negative mutations asserting `returncode != 0`.
+   - Adapt [test_gates_template.py](../../resources/tests/test_gates_template.py) to test your domain's `GraphPolicy` (including `public_content_incomplete_metadata()` from [governance_template.gq](../../resources/queries/governance_template.gq)) and hygiene/schema gates with positive control + R8 rerun + per-rule negative mutations asserting `returncode != 0`.
 
 5. **Admin merge handoff:**
    - Present the verification report summary and the exact human admin merge command:
