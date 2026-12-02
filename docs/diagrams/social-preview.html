@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Omnigraph Ops · Social Preview</title>
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500;600&family=Noto+Serif:ital@0;1&family=Noto+Sans+KR:wght@400;500;600&family=Noto+Serif+KR:wght@400&family=Noto+Sans+TC:wght@400;500;600&family=Noto+Serif+TC:wght@400&display=swap" rel="stylesheet">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --color-paper:   #2d3142;
+      --color-ink:     #f5f5f5;
+      --color-muted:   #bfc0c0;
+      --color-accent:  #f08a59;
+      --font-sans:     'Geist', system-ui, sans-serif;
+      --font-serif:    'Instrument Serif', 'Noto Serif', 'Noto Serif KR', serif;
+      --font-mono:     'Geist Mono', ui-monospace, monospace;
+    }
+
+    body {
+      font-family: var(--font-sans);
+      background: var(--color-paper);
+      color: var(--color-ink);
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 2rem;
+    }
+
+    .frame { max-width: 1280px; width: 100%; }
+    .diagram-container { width: 100%; overflow-x: auto; }
+
+    svg { width: 100%; min-width: 1280px; display: block; }
+    @media print {
+      .diagram-container { overflow-x: visible; }
+      svg { min-width: 0; }
+    }
+  </style>
+</head>
+<body>
+  <div class="frame">
+    <div class="diagram-container">
+      <svg viewBox="0 0 1280 640" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="social-preview-title social-preview-desc">
+        <title id="social-preview-title">Omnigraph Ops — Production Toolkit for Omnigraph</title>
+        <desc id="social-preview-desc">Social preview card for CobraChickenAI/omnigraph-ops showing schema-driven ingestion, Cedar branch guardrails, and streaming verification for ModernRelay Omnigraph.</desc>
+        <defs>
+          <pattern id="dots" width="22" height="22" patternUnits="userSpaceOnUse">
+            <circle cx="1" cy="1" r="0.9" fill="rgba(245,245,245,0.10)"/>
+          </pattern>
+          <marker id="arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#bfc0c0"/></marker>
+          <marker id="arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#f08a59"/></marker>
+          <marker id="arrow-link" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#739fdf"/></marker>
+        </defs>
+
+        <!-- Background -->
+        <rect width="100%" height="100%" fill="#2d3142"/>
+        <rect width="100%" height="100%" fill="url(#dots)" opacity="0.55"/>
+
+        <!-- Outer hairline card -->
+        <rect x="40" y="40" width="1200" height="560" rx="8"
+              fill="rgba(245,245,245,0.02)" stroke="rgba(245,245,245,0.12)" stroke-width="1"/>
+
+        <!-- Eyebrow & Title -->
+        <text x="80" y="100" fill="#bfc0c0" font-size="12" font-weight="500"
+              font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.18em">COBRACHICKENAI / OMNIGRAPH-OPS</text>
+
+        <text x="80" y="164" fill="#f5f5f5" font-size="56" font-weight="400"
+              font-family="'Instrument Serif', 'Noto Serif', 'Noto Serif KR', serif" letter-spacing="-0.02em">Omnigraph Ops</text>
+
+        <text x="80" y="212" fill="#bfc0c0" font-size="18" font-weight="400"
+              font-family="'Geist', system-ui, sans-serif">Production ingestion, Cedar branch guardrails, and streaming verification for ModernRelay Omnigraph.</text>
+
+        <!-- Geometric brand mark echoing assets/logo.svg (top right inside card) -->
+        <g transform="translate(1112, 84)" aria-hidden="true">
+          <rect x="0" y="0" width="88" height="88" rx="8" fill="#2d3142" stroke="rgba(245,245,245,0.25)" stroke-width="1"/>
+          <path d="M 22,64 L 44,24 L 66,64" fill="none" stroke="#739fdf" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+          <line x1="22" y1="64" x2="66" y2="64" stroke="#949eb2" stroke-width="2" stroke-dasharray="4,4"/>
+          <circle cx="44" cy="24" r="6" fill="#f08a59"/>
+          <circle cx="22" cy="64" r="5.5" fill="#739fdf"/>
+          <circle cx="66" cy="64" r="5.5" fill="#f5f5f5"/>
+        </g>
+
+        <!-- Horizontal 4-node schematic strip (y=300..396) -->
+        <!-- Connectors first -->
+        <line x1="280" y1="348" x2="360" y2="348" stroke="#bfc0c0" stroke-width="1.4" marker-end="url(#arrow)"/>
+        <line x1="592" y1="348" x2="688" y2="348" stroke="#739fdf" stroke-width="1.4" marker-end="url(#arrow-link)"/>
+        <line x1="912" y1="348" x2="988" y2="348" stroke="#f08a59" stroke-width="1.6" marker-end="url(#arrow-accent)"/>
+
+        <!-- Arrow labels (open air above arrows; no mask needed) -->
+        <text x="320" y="334" fill="#bfc0c0" font-size="9" font-family="'Geist Mono', ui-monospace, monospace"
+              text-anchor="middle" letter-spacing="0.06em">SCHEMA IR</text>
+
+        <text x="640" y="334" fill="#739fdf" font-size="9" font-family="'Geist Mono', ui-monospace, monospace"
+              text-anchor="middle" letter-spacing="0.06em">REVIEW BRANCH</text>
+
+        <text x="950" y="334" fill="#f08a59" font-size="9" font-family="'Geist Mono', ui-monospace, monospace"
+              text-anchor="middle" letter-spacing="0.06em">PROMOTE</text>
+
+        <!-- Node 1: schema.pg (Focal #1) -->
+        <rect x="80" y="300" width="200" height="96" rx="6" fill="#2d3142"/>
+        <rect x="80" y="300" width="200" height="96" rx="6" fill="rgba(240,138,89,0.10)" stroke="#f08a59" stroke-width="1.2"/>
+        <rect x="92" y="312" width="44" height="14" rx="2" fill="transparent" stroke="rgba(240,138,89,0.40)" stroke-width="0.8"/>
+        <text x="114" y="322" fill="#f08a59" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">SSOT</text>
+        <text x="180" y="354" fill="#f5f5f5" font-size="16" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">schema.pg</text>
+        <text x="180" y="376" fill="#bfc0c0" font-size="11" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">@card · @key · @embed</text>
+
+        <!-- Node 2: Preflight & Cost -->
+        <rect x="360" y="300" width="232" height="96" rx="6" fill="#2d3142"/>
+        <rect x="360" y="300" width="232" height="96" rx="6" fill="#393e53" stroke="#f5f5f5" stroke-width="1"/>
+        <rect x="372" y="312" width="52" height="14" rx="2" fill="transparent" stroke="rgba(245,245,245,0.40)" stroke-width="0.8"/>
+        <text x="398" y="322" fill="#f5f5f5" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">INGEST</text>
+        <text x="476" y="354" fill="#f5f5f5" font-size="16" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">Extract &amp; Dedupe</text>
+        <text x="476" y="376" fill="#bfc0c0" font-size="11" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">cost gate · parallel embed</text>
+
+        <!-- Node 3: @card-Safe Load -->
+        <rect x="688" y="300" width="224" height="96" rx="6" fill="#2d3142"/>
+        <rect x="688" y="300" width="224" height="96" rx="6" fill="rgba(245,245,245,0.05)" stroke="#bfc0c0" stroke-width="1"/>
+        <rect x="700" y="312" width="52" height="14" rx="2" fill="transparent" stroke="rgba(191,192,192,0.40)" stroke-width="0.8"/>
+        <text x="726" y="322" fill="#bfc0c0" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">CEDAR</text>
+        <text x="800" y="354" fill="#f5f5f5" font-size="16" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">@card-Safe Load</text>
+        <text x="800" y="376" fill="#bfc0c0" font-size="11" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">https · &lt;8,192 · &lt;32 MiB</text>
+
+        <!-- Node 4: Verify & Merge (Focal #2) -->
+        <rect x="988" y="300" width="212" height="96" rx="6" fill="#2d3142"/>
+        <rect x="988" y="300" width="212" height="96" rx="6" fill="rgba(240,138,89,0.10)" stroke="#f08a59" stroke-width="1.2"/>
+        <rect x="1000" y="312" width="48" height="14" rx="2" fill="transparent" stroke="rgba(240,138,89,0.40)" stroke-width="0.8"/>
+        <text x="1024" y="322" fill="#f08a59" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">GATE</text>
+        <text x="1094" y="354" fill="#f5f5f5" font-size="16" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">Verify &amp; Merge</text>
+        <text x="1094" y="376" fill="#bfc0c0" font-size="11" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">streaming · GraphPolicy</text>
+
+        <!-- Footer metadata strip -->
+        <line x1="80" y1="504" x2="1200" y2="504" stroke="rgba(245,245,245,0.12)" stroke-width="1"/>
+
+        <rect x="80" y="528" width="120" height="28" rx="4" fill="rgba(245,245,245,0.05)" stroke="rgba(245,245,245,0.22)" stroke-width="0.8"/>
+        <text x="140" y="546" fill="#f5f5f5" font-size="11" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">PYTHON 3.11+</text>
+
+        <rect x="216" y="528" width="168" height="28" rx="4" fill="rgba(245,245,245,0.05)" stroke="rgba(245,245,245,0.22)" stroke-width="0.8"/>
+        <text x="300" y="546" fill="#f5f5f5" font-size="11" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">ZERO RUNTIME DEPS</text>
+
+        <rect x="400" y="528" width="176" height="28" rx="4" fill="rgba(245,245,245,0.05)" stroke="rgba(245,245,245,0.22)" stroke-width="0.8"/>
+        <text x="488" y="546" fill="#f5f5f5" font-size="11" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">ANTIGRAVITY PLUGIN</text>
+
+        <rect x="592" y="528" width="128" height="28" rx="4" fill="rgba(240,138,89,0.10)" stroke="rgba(240,138,89,0.50)" stroke-width="0.8"/>
+        <text x="656" y="546" fill="#f08a59" font-size="11" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">OMNIGRAPH 0.17</text>
+
+        <text x="1200" y="546" fill="#949eb2" font-size="12" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="end" letter-spacing="0.10em">MIT LICENSE · V0.1.0</text>
+      </svg>
+    </div>
+  </div>
+</body>
+</html>
