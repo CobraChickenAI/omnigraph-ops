@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Omnigraph Ops · Pipeline Architecture</title>
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500;600&family=Noto+Serif:ital@0;1&family=Noto+Sans+KR:wght@400;500;600&family=Noto+Serif+KR:wght@400&family=Noto+Sans+TC:wght@400;500;600&family=Noto+Serif+TC:wght@400&display=swap" rel="stylesheet">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --color-paper:   #f5f5f5;
+      --color-ink:     #2d3142;
+      --color-muted:   #4f5d75;
+      --color-accent:  #bf4520;
+      --font-sans:     'Geist', system-ui, sans-serif;
+      --font-serif:    'Instrument Serif', 'Noto Serif', 'Noto Serif KR', serif;
+      --font-mono:     'Geist Mono', ui-monospace, monospace;
+    }
+
+    body {
+      font-family: var(--font-sans);
+      background: var(--color-paper);
+      color: var(--color-ink);
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 3rem 2rem;
+    }
+
+    .frame { max-width: 1200px; width: 100%; }
+    .diagram-container { width: 100%; overflow-x: auto; }
+
+    .eyebrow {
+      font-family: var(--font-mono);
+      font-size: 0.66rem;
+      font-weight: 500;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      color: var(--color-muted);
+      margin-bottom: 0.5rem;
+    }
+
+    h1 {
+      font-family: var(--font-serif);
+      font-size: clamp(1.5rem, 2.4vw + 0.75rem, 2rem);
+      font-weight: 400;
+      letter-spacing: -0.02em;
+      line-height: 1.15;
+      color: var(--color-ink);
+      margin-bottom: 1.5rem;
+    }
+
+    svg { width: 100%; min-width: 960px; display: block; }
+    @media print {
+      .diagram-container { overflow-x: visible; }
+      svg { min-width: 0; }
+    }
+  </style>
+</head>
+<body>
+  <div class="frame">
+    <p class="eyebrow">Architecture · Omnigraph Ops</p>
+    <h1>Schema-driven ingest and verification</h1>
+
+    <div class="diagram-container">
+      <svg viewBox="0 0 960 540" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="pipeline-overview-title pipeline-overview-desc">
+        <title id="pipeline-overview-title">Schema-driven ingest and verification</title>
+        <desc id="pipeline-overview-desc">Architecture diagram showing schema.pg driving Stage 0 preflight, cost-gated extraction, sharded embedding and deduplication, batch loading to a review branch, and streaming GraphPolicy verification.</desc>
+        <defs>
+          <marker id="arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#4f5d75"/></marker>
+          <marker id="arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#bf4520"/></marker>
+          <marker id="arrow-link" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#2e5aa8"/></marker>
+        </defs>
+
+        <rect width="100%" height="100%" fill="#f5f5f5"/>
+
+        <!-- Zone: Fail-closed ingest pipeline -->
+        <rect x="40" y="168" width="880" height="128" rx="8"
+              fill="rgba(45,49,66,0.02)" stroke="rgba(45,49,66,0.10)" stroke-width="0.8"/>
+        <rect x="384" y="172" width="192" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="480" y="181" fill="#5a6580" font-size="7" font-family="'Geist Mono', ui-monospace, monospace"
+              text-anchor="middle" letter-spacing="0.14em">FAIL-CLOSED INGEST PIPELINE</text>
+
+        <!-- Arrows (drawn before boxes) -->
+        <!-- schema.pg -> Stage 0 Preflight -->
+        <path d="M 360,80 H 156 Q 148,80 148,88 V 200"
+              fill="none" stroke="#bf4520" stroke-width="1" stroke-dasharray="4,3" marker-end="url(#arrow-accent)"/>
+        <!-- schema.pg -> Cost & Extract -->
+        <path d="M 420,116 V 144 Q 420,152 412,152 H 372 Q 364,152 364,160 V 200"
+              fill="none" stroke="#bf4520" stroke-width="1" stroke-dasharray="4,3" marker-end="url(#arrow-accent)"/>
+        <!-- schema.pg -> Embed & Dedupe -->
+        <path d="M 540,116 V 144 Q 540,152 548,152 H 580 Q 588,152 588,160 V 200"
+              fill="none" stroke="#bf4520" stroke-width="1" stroke-dasharray="4,3" marker-end="url(#arrow-accent)"/>
+        <!-- schema.pg -> @card-Safe Load -->
+        <path d="M 600,80 H 804 Q 812,80 812,88 V 200"
+              fill="none" stroke="#bf4520" stroke-width="1" stroke-dasharray="4,3" marker-end="url(#arrow-accent)"/>
+
+        <!-- Sequential pipeline flow -->
+        <line x1="236" y1="236" x2="276" y2="236" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <line x1="452" y1="236" x2="492" y2="236" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <line x1="684" y1="236" x2="724" y2="236" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
+
+        <!-- @card-Safe Load -> Review Branch -->
+        <line x1="812" y1="272" x2="812" y2="368" stroke="#2e5aa8" stroke-width="1.2" marker-end="url(#arrow-link)"/>
+        <!-- Review Branch -> Streaming Verify -->
+        <line x1="724" y1="404" x2="628" y2="404" stroke="#bf4520" stroke-width="1.4" marker-end="url(#arrow-accent)"/>
+
+        <!-- Arrow labels -->
+        <rect x="232" y="60" width="44" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="254" y="69" fill="#bf4520" font-size="8" font-family="'Geist Mono', ui-monospace, monospace"
+              text-anchor="middle" letter-spacing="0.06em">LINT</text>
+
+        <rect x="684" y="60" width="52" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="710" y="69" fill="#bf4520" font-size="8" font-family="'Geist Mono', ui-monospace, monospace"
+              text-anchor="middle" letter-spacing="0.06em">@CARD</text>
+
+        <rect x="820" y="312" width="84" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="862" y="321" fill="#2e5aa8" font-size="8" font-family="'Geist Mono', ui-monospace, monospace"
+              text-anchor="middle" letter-spacing="0.06em">ARROW BATCH</text>
+
+        <rect x="636" y="384" width="80" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="676" y="393" fill="#bf4520" font-size="8" font-family="'Geist Mono', ui-monospace, monospace"
+              text-anchor="middle" letter-spacing="0.06em">STREAM SCAN</text>
+
+        <!-- Node 1: schema.pg (Focal #1) -->
+        <rect x="360" y="44" width="240" height="72" rx="6" fill="#f5f5f5"/>
+        <rect x="360" y="44" width="240" height="72" rx="6" fill="rgba(191,69,32,0.08)" stroke="#bf4520" stroke-width="1"/>
+        <rect x="368" y="52" width="36" height="12" rx="2" fill="transparent" stroke="rgba(191,69,32,0.40)" stroke-width="0.8"/>
+        <text x="386" y="61" fill="#bf4520" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">SSOT</text>
+        <text x="480" y="82" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">schema.pg</text>
+        <text x="480" y="98" fill="#4f5d75" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">.pg IR · @card · @key · @embed</text>
+
+        <!-- Node 2: Stage 0 Preflight -->
+        <rect x="60" y="200" width="176" height="72" rx="6" fill="#f5f5f5"/>
+        <rect x="60" y="200" width="176" height="72" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+        <rect x="68" y="208" width="36" height="12" rx="2" fill="transparent" stroke="rgba(45,49,66,0.40)" stroke-width="0.8"/>
+        <text x="86" y="217" fill="#2d3142" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">GATE</text>
+        <text x="148" y="238" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">Stage 0 Preflight</text>
+        <text x="148" y="254" fill="#4f5d75" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">preflight · manifest</text>
+
+        <!-- Node 3: Cost & Extract -->
+        <rect x="276" y="200" width="176" height="72" rx="6" fill="#f5f5f5"/>
+        <rect x="276" y="200" width="176" height="72" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+        <rect x="284" y="208" width="32" height="12" rx="2" fill="transparent" stroke="rgba(45,49,66,0.40)" stroke-width="0.8"/>
+        <text x="300" y="217" fill="#2d3142" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">LLM</text>
+        <text x="364" y="238" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">Cost &amp; Extract</text>
+        <text x="364" y="254" fill="#4f5d75" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">estimate_cost · extract</text>
+
+        <!-- Node 4: Embed & Dedupe -->
+        <rect x="492" y="200" width="192" height="72" rx="6" fill="#f5f5f5"/>
+        <rect x="492" y="200" width="192" height="72" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+        <rect x="500" y="208" width="32" height="12" rx="2" fill="transparent" stroke="rgba(45,49,66,0.40)" stroke-width="0.8"/>
+        <text x="516" y="217" fill="#2d3142" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">VEC</text>
+        <text x="588" y="238" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">Embed &amp; Dedupe</text>
+        <text x="588" y="254" fill="#4f5d75" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">embed_parallel · dedupe</text>
+
+        <!-- Node 5: @card-Safe Load -->
+        <rect x="724" y="200" width="176" height="72" rx="6" fill="#f5f5f5"/>
+        <rect x="724" y="200" width="176" height="72" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+        <rect x="732" y="208" width="36" height="12" rx="2" fill="transparent" stroke="rgba(45,49,66,0.40)" stroke-width="0.8"/>
+        <text x="750" y="217" fill="#2d3142" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">LOAD</text>
+        <text x="812" y="238" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">@card-Safe Load</text>
+        <text x="812" y="254" fill="#4f5d75" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">&lt;8,192 · &lt;32 MiB</text>
+
+        <!-- Node 6: Review Branch -->
+        <rect x="724" y="368" width="176" height="72" rx="6" fill="#f5f5f5"/>
+        <rect x="724" y="368" width="176" height="72" rx="6" fill="rgba(45,49,66,0.05)" stroke="#4f5d75" stroke-width="1"/>
+        <rect x="732" y="376" width="44" height="12" rx="2" fill="transparent" stroke="rgba(79,93,117,0.40)" stroke-width="0.8"/>
+        <text x="754" y="385" fill="#4f5d75" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">BRANCH</text>
+        <text x="812" y="406" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">Review Branch</text>
+        <text x="812" y="422" fill="#4f5d75" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">ingest/&lt;batch_id&gt;</text>
+
+        <!-- Node 7: Streaming Verify (Focal #2) -->
+        <rect x="404" y="368" width="224" height="72" rx="6" fill="#f5f5f5"/>
+        <rect x="404" y="368" width="224" height="72" rx="6" fill="rgba(191,69,32,0.08)" stroke="#bf4520" stroke-width="1"/>
+        <rect x="412" y="376" width="36" height="12" rx="2" fill="transparent" stroke="rgba(191,69,32,0.40)" stroke-width="0.8"/>
+        <text x="430" y="385" fill="#bf4520" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">GATE</text>
+        <text x="516" y="406" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">Streaming Verify</text>
+        <text x="516" y="422" fill="#4f5d75" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">verify_stream · GraphPolicy</text>
+
+        <!-- Legend strip -->
+        <line x1="40" y1="472" x2="920" y2="472" stroke="rgba(45,49,66,0.10)" stroke-width="0.8"/>
+        <text x="40" y="488" fill="#4f5d75" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.14em">LEGEND</text>
+
+        <rect x="40" y="504" width="14" height="10" rx="2" fill="rgba(191,69,32,0.08)" stroke="#bf4520" stroke-width="1"/>
+        <text x="60" y="512" fill="#4f5d75" font-size="8.5" font-family="'Geist', system-ui, sans-serif">Focal contract / gate</text>
+
+        <rect x="208" y="504" width="14" height="10" rx="2" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+        <text x="228" y="512" fill="#4f5d75" font-size="8.5" font-family="'Geist', system-ui, sans-serif">Pipeline stage</text>
+
+        <rect x="348" y="504" width="14" height="10" rx="2" fill="rgba(45,49,66,0.05)" stroke="#4f5d75" stroke-width="1"/>
+        <text x="368" y="512" fill="#4f5d75" font-size="8.5" font-family="'Geist', system-ui, sans-serif">Graph branch</text>
+
+        <line x1="484" y1="509" x2="512" y2="509" stroke="#bf4520" stroke-width="1" stroke-dasharray="4,3" marker-end="url(#arrow-accent)"/>
+        <text x="520" y="512" fill="#4f5d75" font-size="8.5" font-family="'Geist', system-ui, sans-serif">Schema IR constraint</text>
+
+        <line x1="668" y1="509" x2="696" y2="509" stroke="#2e5aa8" stroke-width="1.2" marker-end="url(#arrow-link)"/>
+        <text x="704" y="512" fill="#4f5d75" font-size="8.5" font-family="'Geist', system-ui, sans-serif">Cluster write</text>
+
+        <line x1="808" y1="509" x2="836" y2="509" stroke="#bf4520" stroke-width="1.4" marker-end="url(#arrow-accent)"/>
+        <text x="844" y="512" fill="#4f5d75" font-size="8.5" font-family="'Geist', system-ui, sans-serif">Merge gate</text>
+      </svg>
+    </div>
+  </div>
+</body>
+</html>
