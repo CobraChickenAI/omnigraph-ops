@@ -1,11 +1,33 @@
 [project]
 name = "omnigraph-ops"
 version = "0.1.0"
-description = "Production ingestion, embedding, wave deduplication, Cedar branch-write preflight, and streaming verification tooling for Omnigraph."
+description = "Production ingestion, cost-gated LLM extraction, wave deduplication, Cedar branch guardrails, and streaming verification for ModernRelay Omnigraph."
 readme = "README.md"
 license = "MIT"
 requires-python = ">=3.11"
 dependencies = []
+keywords = [
+    "omnigraph",
+    "graph-database",
+    "knowledge-graph",
+    "context-graph",
+    "antigravity",
+    "cedar",
+    "entity-resolution",
+    "llm-extraction",
+]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Database",
+    "Topic :: Software Development :: Libraries :: Python Modules",
+    "Typing :: Typed",
+]
 
 [project.optional-dependencies]
 gemini = ["google-genai>=3.5.0"]
